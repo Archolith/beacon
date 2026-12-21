@@ -5,25 +5,27 @@
 Beacon is a self-describing, machine-readable project knowledge surface for coding agents.
 Instead of stuffing a README into a context window, a project publishes a `beacon.yaml`
 manifest and an MCP endpoint that agents can query with structured tools: project overview,
-agent onboarding, concept explanation, document search, and guardrails.
+agent onboarding, concept explanation, document search, document browsing and reading, and
+guardrails.
 
 Beacon v0 is **manifest-driven**: all answers derive deterministically from the parsed
 `beacon.yaml` + an in-memory index of the project's canonical docs. No LLM generation, no
 Neo4j, no external service dependency. The design stays honest — every response carries
-`status` (current|experimental|uncertain|mixed), `confidence`, and `sources`.
+`status` (current|experimental|uncertain|mixed) and `sources`, and every answer drawn from the manifest
+adds `confidence`.
 
 The provider boundary is explicit so a richer Menhir-backed implementation (temporal memory,
 structure graph, git history) can be swapped in later without touching the tools.
 
 ```
 ┌────────────────────────────────────────────────┐
-│  MCP Server (stdio)                            │
-│  archolith_mcp_framework gateway               │
-│  5 tools · all readonly · all always_visible   │
+│  MCP Server (stdio, or HTTP at /mcp)           │
+│  plain FastMCP server                          │
+│  7 tools · all readonly                        │
 ├────────────────────────────────────────────────┤
 │  Beacon Tools                                  │
 │  ProjectOverview · AgentOnboarding · Search    │
-│  ExplainConcept · Guardrails                   │
+│  ExplainConcept · Guardrails · Catalog · Read  │
 ├────────────────────────────────────────────────┤
 │  BeaconProvider Protocol                       │
 │  ManifestBeaconProvider (v0)                   │
@@ -42,7 +44,7 @@ structure graph, git history) can be swapped in later without touching the tools
 | Layer | Technology |
 |-------|-----------|
 | Language | Python 3.12+ |
-| MCP framework | archolith_mcp_framework (create_gateway_server) + FastMCP 3.x |
+| MCP framework | plain FastMCP 3.x server, run through `archolith_mcp_framework.run_server` |
 | YAML parsing | PyYAML ≥6 |
 | Settings | frozen dataclass + from_env() pattern (no Pydantic) |
 | Loopback HTTP | Starlette + Uvicorn; immutable GET/HEAD representations |
@@ -53,10 +55,11 @@ structure graph, git history) can be swapped in later without touching the tools
 
 - Distribution: `archolith-beacon`
 - Import package and console command: `beacon`
-- Current release-branch version: `0.2.0rc2`, single-sourced from `beacon.__version__`
+- Canonical branch: `master`.
+- Current source version: `0.2.0rc2`, single-sourced from `beacon.__version__`
 - Supported interpreters: CPython 3.12, 3.13, and 3.14
-- Runtime framework dependency: `archolith-mcp-framework>=0.2,<0.3`
-- `archolith-mcp-framework==0.2.0` is available from PyPI; Beacon RC2 publication remains pending.
+- Runtime framework dependencies: `archolith-mcp-framework>=0.3.0`, `fastmcp>=3.2.4,<4`, `mcp>=1.30,<2`
+- PyPI has `archolith-beacon` `0.2.0rc1` only (checked 2026-12-21); `0.2.0rc2` is not published.
 
 ## Package Layout
 
@@ -64,9 +67,13 @@ structure graph, git history) can be swapped in later without touching the tools
 src/beacon/
 ├── __init__.py          single-source package version
 ├── __main__.py          python -m beacon entry
-├── main.py              typer CLI: init / validate / inspect / export / serve / serve-http
+├── main.py              typer CLI: init / build / validate / digest / inspect / export / serve / serve-http
 ├── http_api.py          immutable discovery/identity/orientation/snapshot/health routes,
 │                        served-decision index and records, and MCP-parity query routes
+├── one_port.py          one loopback port for the JSON API and MCP at /mcp
+├── loopback_guard.py    Host/Origin guard against DNS rebinding
+├── security_headers.py  browser-hardening headers for every serve-http response
+├── badge.py             README badge: shields.io endpoint JSON and an SVG
 ├── config/
 │   └── settings.py      BeaconSettings (frozen dataclass, from_env)
 ├── core/
@@ -80,23 +87,35 @@ src/beacon/
 │   ├── snapshot.py      static snapshot build + in-memory metadata-only derivation
 │   ├── chunk_resources.py  versioned chunk index, stable IDs, budgets, static resources
 │   ├── knowledge_resources.py  concept/guardrail indexes and static resources
+│   ├── status.py        immutable project-status companion for HTTP consumers
+│   ├── serving_policy.py  which canonical documents may be served, and to whom
+│   ├── security.py      sensitive-content detection and security overrides
+│   ├── discovery.py     bounded offline repository observation for `beacon init`
+│   ├── scaffold.py      starter manifest, init report, guarded atomic writing
+│   ├── canonical_json.py  canonical JSON for snapshots, reports, envelopes
+│   ├── cli_result.py    `beacon.cli-result` envelope
+│   ├── cli_support.py   shared CLI support layer
 │   └── doc_index.py     DocIndex, DocChunk — heading-chunked, keyword search
 ├── build/               `beacon build`: policy.py (source precedence), requirements.py (catalogue), project.py, snapshot.py
-├── sources/             build sources: git.py, memory.py + memory_client.py, declared.py (the project's own files)
+├── sources/             build sources: base.py (adapter protocol), git.py, declared.py (the project's own
+│                        files), adrs.py, conventions.py, memory.py + memory_client.py, forge.py (opt-in
+│                        `--forge`); menhir.py is a deprecated import path for memory.py
 ├── provider/
-│   ├── base.py          @runtime_checkable BeaconProvider Protocol (5 methods)
+│   ├── base.py          @runtime_checkable BeaconProvider Protocol (7 methods)
 │   └── manifest_provider.py  ManifestBeaconProvider — v0 deterministic impl
 └── mcp/
     ├── contracts.py     BeaconBaseTool base class (register/execute/render)
     ├── lifecycle.py     beacon_lifespan — loads manifest at startup, module-level slot
-    ├── server.py        create_gateway_server("beacon", always_visible=[...])
+    ├── server.py        create_mcp_server(provider=None) — FastMCP server with all seven tools
     └── tools/
         ├── __init__.py              ALL_TOOLS + register_all_tools
         ├── project_overview.py      beacon_project_overview
         ├── agent_onboarding.py      beacon_agent_onboarding
         ├── search.py                beacon_search
         ├── explain_concept.py       beacon_explain_concept
-        └── guardrails.py            beacon_guardrails
+        ├── guardrails.py            beacon_guardrails
+        ├── catalog.py               beacon_catalog
+        └── read.py                  beacon_read
 ```
 
 ## Data Flow
@@ -104,7 +123,8 @@ src/beacon/
 ```
 startup:
   BeaconSettings.from_env()
-    → load BEACON_MANIFEST_PATH (YAML → BeaconManifest)
+    → with BEACON_SNAPSHOT_PATH: load_snapshot() → ManifestBeaconProvider.from_snapshot()
+    → otherwise load BEACON_MANIFEST_PATH (YAML → BeaconManifest)
     → require_valid_manifest() [hard fail if errors]
     → DocIndex.from_docs(canonical_docs, docs_root=BEACON_DOCS_ROOT)
     → ManifestBeaconProvider stored in module-level _provider slot
@@ -207,7 +227,11 @@ the decisions family, the dynamic listing, and the dynamic flow steps from `reco
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
-| `BEACON_MANIFEST_PATH` | **yes** | — | Absolute path to `beacon.yaml` |
+| `BEACON_MANIFEST_PATH` | **yes**, unless `BEACON_SNAPSHOT_PATH` is set | — | Absolute path to `beacon.yaml` |
+| `BEACON_SNAPSHOT_PATH` | no | — | Canonical snapshot to serve; takes precedence over the manifest |
+| `ENV_FILE` | no | dotenv lookup | `.env` file loaded before the MCP server starts |
+| `BEACON_MEMORY_TOKEN` | for a remote memory provider | — | Credential `beacon build` sends to the memory provider |
+| `BEACON_FORGE_TOKEN` | no | `GITHUB_TOKEN` | Code-host credential for `beacon build --forge` |
 | `BEACON_DOCS_ROOT` | no | dir of manifest | Root for resolving canonical doc paths |
 | `BEACON_VALIDATE_ON_LOAD` | no | `true` | Hard-fail at startup on manifest errors |
 | `BEACON_LOG_LEVEL` | no | `WARNING` | Python logging level |
@@ -253,20 +277,27 @@ manifest 0.1 behavior are unchanged.
 
 ## CLI
 
-`src/beacon/main.py` is a `typer` app with one eager option, one default action, and two subcommands:
+`src/beacon/main.py` is a `typer` app with one eager option, one default action, and eight
+subcommands:
 
 | Command | Purpose |
 |---------|---------|
 | `beacon --version` | Prints the single-source package version without loading a manifest or importing/starting the MCP server. |
 | `beacon` (no subcommand) | Starts the MCP stdio server — loads `.env` via `ENV_FILE`, configures logging, calls `run_server(mcp)`. |
-| `beacon validate PATH` | Loads and validates a `beacon.yaml`; exits 0 with 0 errors, exits 1 on parse failure or any error-level issue. Warnings print but don't fail the exit code. |
-| `beacon inspect PATH` | Loads a manifest, validates it (hard-fails on errors), then calls all five `ManifestBeaconProvider` methods directly and prints a human-readable summary of each — a local smoke test before wiring an MCP client. |
+| `beacon init [ROOT]` | Writes a starter `beacon.yaml`; exits 2 on any refusal. |
+| `beacon build` | Builds a manifest/snapshot from merged sources; exits 1 or 2 on refusal. |
+| `beacon digest` | Prints the digest that pins a citation (`sources[].digest`) in `beacon.yaml`. |
+| `beacon export` | Writes the canonical static snapshot; exits 1 on a policy or security refusal. |
+| `beacon serve` | Checks servability, then runs MCP over stdio, or over HTTP with `--snapshot --transport http`. |
+| `beacon serve-http` | Serves one immutable snapshot over HTTP: JSON API plus MCP at `/mcp`. |
+| `beacon validate [PATH]` | Loads and validates a `beacon.yaml`; exits 0 with 0 errors, exits 1 on parse failure or any error-level issue. Warnings print but don't fail the exit code unless `--strict-warnings` is set. |
+| `beacon inspect [PATH]` | Loads a manifest, validates it (hard-fails on errors), then calls the seven `ManifestBeaconProvider` methods directly and prints a human-readable summary of each — a local smoke test before wiring an MCP client. |
 
 `validate`/`inspect` construct a `ManifestBeaconProvider` in-process (no MCP transport, no server startup) and reuse the same `validate_beacon_manifest()` used at server startup.
 
 ## MCP Tools
 
-All five tools are `required_tier="readonly"` and `always_visible`.
+All seven tools are `required_tier="readonly"`.
 
 | Tool | Purpose | Key inputs |
 |------|---------|-----------|
@@ -275,8 +306,12 @@ All five tools are `required_tier="readonly"` and `always_visible`.
 | `beacon_search` | Keyword search over docs + concepts + guardrails | `query`, `source_types`, `limit` |
 | `beacon_explain_concept` | Explain project-specific vocabulary | `concept`, `depth` |
 | `beacon_guardrails` | Rules and risky files for a given task | `task_hint` |
+| `beacon_catalog` | Browse the served documents and their sections | `role`, `status`, `offset`, `limit` |
+| `beacon_read` | Read one section of a served document, with its citation | `chunk_id`, or `path` + `heading`/`line`; `max_chars`, `offset` |
 
-Every response includes `status`, `confidence`, `sources[]`, and `next_actions[]`.
+The first five return `status`, `confidence`, `sources[]`, and `next_actions[]`. `beacon_catalog` and
+`beacon_read` return no `confidence`, and `beacon_read` points onward with `next_offset` and
+`next_chunk_id` instead of `next_actions[]`.
 
 ## Answer Contract
 
@@ -306,6 +341,8 @@ class BeaconProvider(Protocol):
     def search(self, *, query, source_types, limit) -> SearchResult: ...
     def explain_concept(self, *, concept, depth) -> ConceptExplanation: ...
     def guardrails(self, *, task_hint) -> GuardrailResponse: ...
+    def catalog(self, *, role, status, offset, limit) -> DocCatalog: ...
+    def read(self, *, chunk_id, path, heading, line, max_chars, offset) -> DocSection: ...
 ```
 
 v0 ships `ManifestBeaconProvider`. A future live memory provider plugs in here.
@@ -406,10 +443,12 @@ heading matches, normalized by chunk size. Deterministic, no embeddings.
 2. Add the new method to `BeaconProvider` Protocol in `provider/base.py`.
 3. Implement it in `ManifestBeaconProvider`.
 4. Import and add to `ALL_TOOLS` in `mcp/tools/__init__.py`.
-5. Add to `always_visible` in `mcp/server.py` if it should be pinned.
-6. Add offline tests in `tests/`.
+5. Add offline tests in `tests/`.
 
 ## Future: live memory provider
+
+Memory evidence is already a build-time source (`sources/memory.py`). What does not exist is a
+provider that queries memory while serving.
 
 A live provider (Menhir first) would implement the same `BeaconProvider` Protocol through the
 backend-neutral memory-provider contract, never Menhir internals, and answer queries using what
