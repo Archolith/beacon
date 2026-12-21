@@ -1,8 +1,9 @@
 # Code Conventions — beacon
 
-No linter or formatter is configured yet (`pyproject.toml` has no `[tool.ruff]` /
-`[tool.black]` / `[tool.mypy]` section). These are the conventions actually followed in
-`src/beacon/`, not enforced rules — match them when adding code until tooling is added.
+Ruff (lint and format, 100 columns) and mypy are configured in `pyproject.toml`, and CI runs
+`ruff check src tests scripts`, `ruff format --check src tests scripts` and
+`mypy --no-incremental src`. The conventions below are what `src/beacon/` follows beyond
+what those tools enforce.
 
 ## Style
 
