@@ -32,7 +32,7 @@ baseline and are historical.
 `.agent/plans/beacon-v0.2-plan-2026-09-15.md` (publishes what this builds; **its WP4 owns the
 canonical snapshot writer and source digests** — Step 1 below consumes that writer and adds the
 reader, per that plan's §11),
-`archolith-bench/.agent/plans/beacon-view-contract-and-full500-gate-2026-08-09.md` (runtime Menhir View
+`projects/archolith/.agent/plans/beacon-view-contract-and-full500-gate-2026-08-09.md` (runtime Menhir View
 read boundary — see §7 Q1),
 `.agent/plans/beacon-multi-intent-beacons-plan-2026-09-15.md` (owns the base-beacon contracts; this plan
 supplies an optional way to fill them — see §6 R5 for the ordering constraint)
@@ -380,7 +380,7 @@ content pass the identical validator, and a hand-authored fixture stays in CI pe
 `mcp/tools/project_overview.py`; `docs/schemas/beacon-snapshot-1.0.schema.json` (full);
 `docs/beacon-functional-product-roadmap.md` §3-§8; `docs/beacon-strategy-handoff.md` §0-§3;
 `docs/beacon-mcp-roadmap.md` (header, §0); `.agent/plans/` (all four, headers + federation plan full);
-`archolith-bench/.agent/plans/beacon-view-contract-and-full500-gate-2026-08-09.md` (objective,
+`projects/archolith/.agent/plans/beacon-view-contract-and-full500-gate-2026-08-09.md` (objective,
 non-goals, contract gate); Menhir's archived `menhir-beacon-architecture-review.md` and
 `beacon-lsp-for-agents-proposal.md`. Digest absence verified by search across `src/beacon/`.
 
