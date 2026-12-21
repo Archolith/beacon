@@ -59,7 +59,7 @@ structure graph, git history) can be swapped in later without touching the tools
 - Current source version: `0.2.0rc2`, single-sourced from `beacon.__version__`
 - Supported interpreters: CPython 3.12, 3.13, and 3.14
 - Runtime framework dependencies: `archolith-mcp-framework>=0.3.0`, `fastmcp>=3.2.4,<4`, `mcp>=1.30,<2`
-- PyPI has `archolith-beacon` `0.2.0rc1` only (checked 2026-12-21); `0.2.0rc2` is not published.
+- PyPI has only the previous release candidate of `archolith-beacon` (checked 2026-12-21); `0.2.0rc2` is not published.
 
 ## Package Layout
 
@@ -228,10 +228,6 @@ the decisions family, the dynamic listing, and the dynamic flow steps from `reco
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
 | `BEACON_MANIFEST_PATH` | **yes**, unless `BEACON_SNAPSHOT_PATH` is set | — | Absolute path to `beacon.yaml` |
-| `BEACON_SNAPSHOT_PATH` | no | — | Canonical snapshot to serve; takes precedence over the manifest |
-| `ENV_FILE` | no | dotenv lookup | `.env` file loaded before the MCP server starts |
-| `BEACON_MEMORY_TOKEN` | for a remote memory provider | — | Credential `beacon build` sends to the memory provider |
-| `BEACON_FORGE_TOKEN` | no | `GITHUB_TOKEN` | Code-host credential for `beacon build --forge` |
 | `BEACON_DOCS_ROOT` | no | dir of manifest | Root for resolving canonical doc paths |
 | `BEACON_VALIDATE_ON_LOAD` | no | `true` | Hard-fail at startup on manifest errors |
 | `BEACON_LOG_LEVEL` | no | `WARNING` | Python logging level |
@@ -243,6 +239,13 @@ the decisions family, the dynamic listing, and the dynamic flow steps from `reco
 | `BEACON_MAX_TOTAL_DOCUMENT_BYTES` | no | `20971520` | Aggregate canonical doc byte ceiling |
 | `BEACON_MAX_CHUNKS` | no | `10000` | Total heading chunk ceiling |
 | `BEACON_MAX_SNAPSHOT_BYTES` | no | `52428800` | Snapshot output byte ceiling (export) |
+
+Not part of that table (`tests/test_packaging.py` pins its set of variables):
+
+- `BEACON_SNAPSHOT_PATH`: canonical snapshot to serve; takes precedence over the manifest.
+- `ENV_FILE`: the `.env` file loaded before the MCP server starts.
+- `BEACON_MEMORY_TOKEN`: credential `beacon build` sends to a remote memory provider.
+- `BEACON_FORGE_TOKEN` (else `GITHUB_TOKEN`): code-host credential for `beacon build --forge`.
 
 ## Resource Limits
 
